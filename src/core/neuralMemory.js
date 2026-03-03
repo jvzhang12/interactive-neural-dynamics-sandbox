@@ -64,6 +64,50 @@ function makeRelationTraceText(subject, relation, object) {
   return `${subject} ${relation} ${object}`;
 }
 
+export const HARD_SCENARIO_PRESETS = {
+  deep_chain_4hop: {
+    id: 'deep_chain_4hop',
+    label: 'Deep relation chain (4-hop)',
+    subject: 'Cortex',
+    relation: 'activates',
+    chainNodes: ['Cortex', 'Thalamus', 'BasalGanglia', 'Cerebellum', 'MotorOutput'],
+    distractors: [
+      { subject: 'Cortex', relation: 'activates', object: 'LanguageOutput', strength: 0.44 },
+      { subject: 'Amygdala', relation: 'activates', object: 'MotorOutput', strength: 0.47 }
+    ]
+  },
+  adversarial_near_miss: {
+    id: 'adversarial_near_miss',
+    label: 'Adversarial distractor / near-miss',
+    subject: 'Hippocampus',
+    relation: 'stabilizes',
+    bridge: 'ContextTrace',
+    object: 'RecallPlan',
+    distractors: [
+      { subject: 'Hippocampus', relation: 'stabilise', object: 'RecallPlan', strength: 0.63 },
+      { subject: 'Hippocampus', relation: 'stabilizes', object: 'RecallPlans', strength: 0.58 },
+      { subject: 'ContextTrace', relation: 'stabilizes', object: 'RecallPlan', strength: 0.52 }
+    ],
+    noisyCues: [
+      { subject: 'Hippocampus', relation: 'weakly-stabilizes', object: 'RecallPlan', strength: 0.41 }
+    ]
+  },
+  contradictory_branch_updates: {
+    id: 'contradictory_branch_updates',
+    label: 'Contradictory branch updates (latest-wins)',
+    subject: 'Cortex',
+    relation: 'routes_to',
+    bridge: 'PolicyRouter',
+    object: 'PlanV3',
+    conflicts: [
+      { subject: 'Cortex', relation: 'routes_to', object: 'PlanV1', strength: 0.74, revision: 1 },
+      { subject: 'Cortex', relation: 'routes_to', object: 'PlanV2', strength: 0.76, revision: 2 },
+      { subject: 'Cortex', relation: 'routes_to', object: 'PlanV3', strength: 0.79, revision: 3 }
+    ],
+    conflictResolutionPolicy: 'latest_revision_wins'
+  }
+};
+
 function toFactTrace(baseState, fact = {}, defaults = {}) {
   const subject = String(fact.subject || '').trim();
   const relation = String(fact.relation || defaults.relation || '->').trim() || '->';
@@ -167,34 +211,45 @@ export function composeRelationChain(state, composition = {}) {
 
 
 export function composeHardRelationScenario(state, scenario = {}) {
-  const subject = String(scenario.subject || '').trim();
+  const scenarioId = String(scenario.scenarioId || scenario.id || 'custom').trim() || 'custom';
   const relation = String(scenario.relation || '->').trim() || '->';
-  const bridge = String(scenario.bridge || '').trim();
-  const object = String(scenario.object || '').trim();
 
-  if (!subject || !bridge || !object) return [state, null];
+  const chainNodes = Array.isArray(scenario.chainNodes)
+    ? scenario.chainNodes.map((v) => String(v || '').trim()).filter(Boolean)
+    : [];
+
+  const subject = String(scenario.subject || chainNodes[0] || '').trim();
+  const object = String(scenario.object || chainNodes[chainNodes.length - 1] || '').trim();
+  const bridge = String(scenario.bridge || chainNodes[1] || '').trim();
+
+  if (!subject || !object || (!bridge && chainNodes.length < 3)) return [state, null];
 
   let next = { ...state, traces: [...state.traces] };
   const hardTraceIds = [];
   const steps = [];
+  const premiseIds = [];
 
-  const premise1 = toFactTrace(next, { subject, relation, object: bridge, strength: 0.8 }, { reasoningRole: 'premise' });
-  if (!premise1) return [state, null];
-  next.traces.push(premise1);
-  hardTraceIds.push(premise1.id);
-  steps.push(`P1: ${premise1.text}`);
+  const hops = chainNodes.length >= 3
+    ? chainNodes.slice(0, -1).map((n, idx) => ({ subject: n, object: chainNodes[idx + 1] }))
+    : [{ subject, object: bridge }, { subject: String(scenario.secondHopBridge || bridge).trim(), object }];
 
-  const secondHopBridge = String(scenario.secondHopBridge || bridge).trim();
-  const wrongBridge = secondHopBridge !== bridge;
-  const premise2 = toFactTrace(
-    next,
-    { subject: secondHopBridge, relation, object, strength: wrongBridge ? 0.55 : 0.78 },
-    { reasoningRole: wrongBridge ? 'premise-mismatch' : 'premise' }
-  );
-  if (premise2) {
-    next.traces.push(premise2);
-    hardTraceIds.push(premise2.id);
-    steps.push(`P2: ${premise2.text}${wrongBridge ? ' [bridge mismatch]' : ''}`);
+  let wrongBridge = false;
+  for (let idx = 0; idx < hops.length; idx += 1) {
+    const hop = hops[idx];
+    if (!hop.subject || !hop.object) continue;
+    if (idx > 0 && hops[idx - 1].object !== hop.subject) {
+      wrongBridge = true;
+    }
+    const premise = toFactTrace(
+      next,
+      { subject: hop.subject, relation, object: hop.object, strength: idx === 0 ? 0.8 : 0.78 },
+      { reasoningRole: wrongBridge ? 'premise-mismatch' : 'premise' }
+    );
+    if (!premise) continue;
+    next.traces.push(premise);
+    hardTraceIds.push(premise.id);
+    premiseIds.push(premise.id);
+    steps.push(`P${idx + 1}: ${premise.text}${wrongBridge ? ' [bridge mismatch]' : ''}`);
   }
 
   const distractors = Array.isArray(scenario.distractors) ? scenario.distractors : [];
@@ -216,17 +271,24 @@ export function composeHardRelationScenario(state, scenario = {}) {
   const conflicts = Array.isArray(scenario.conflicts) ? scenario.conflicts : [];
   const conflictTraces = [];
   for (const c of conflicts) {
-    const trace = toFactTrace(next, c, { relation, strength: 0.58, reasoningRole: 'conflict' });
+    const trace = toFactTrace(next, c, { relation, strength: 0.58, reasoningRole: 'conflict', extra: { revision: c.revision ?? null } });
     if (!trace) continue;
     conflictTraces.push(trace);
     next.traces.push(trace);
     hardTraceIds.push(trace.id);
   }
 
-  const supportStrength = (premise1?.strength || 0) + (premise2?.strength || 0);
+  const supportStrength = premiseIds.length * 0.78;
   const bestConflict = conflictTraces
     .filter((trace) => trace.subject === subject && trace.relation === relation)
-    .reduce((best, trace) => (!best || trace.strength > best.strength ? trace : best), null);
+    .reduce((best, trace) => {
+      const bestRevision = best?.revision ?? -1;
+      const traceRevision = trace?.revision ?? -1;
+      if (scenario.conflictResolutionPolicy === 'latest_revision_wins') {
+        if (traceRevision > bestRevision) return trace;
+      }
+      return (!best || trace.strength > best.strength ? trace : best);
+    }, null);
 
   const candidateScore = Number((supportStrength - noisyCues.length * 0.08 - distractors.length * 0.04).toFixed(6));
   const conflictScore = Number((bestConflict?.strength || 0).toFixed(6));
@@ -236,8 +298,10 @@ export function composeHardRelationScenario(state, scenario = {}) {
   if (wrongBridge) {
     outcome = 'failed_wrong_bridge';
     steps.push('C: blocked (bridge mismatch)');
-  } else if (bestConflict && conflictScore >= candidateScore) {
-    outcome = 'resolved_conflict_to_existing';
+  } else if (bestConflict && (scenario.conflictResolutionPolicy === 'latest_revision_wins' || conflictScore >= candidateScore)) {
+    outcome = scenario.conflictResolutionPolicy === 'latest_revision_wins'
+      ? 'resolved_conflict_latest_revision'
+      : 'resolved_conflict_to_existing';
     steps.push(`C: conflict preferred (${bestConflict.text})`);
   } else {
     conclusion = {
@@ -249,8 +313,8 @@ export function composeHardRelationScenario(state, scenario = {}) {
       relation,
       subject,
       object,
-      derivedFrom: [premise1.id, premise2?.id].filter(Boolean),
-      rule: 'transitive-hard-composition-v1',
+      derivedFrom: premiseIds,
+      rule: 'transitive-hard-composition-v2',
       hardMode: true
     };
     next.traces.push(conclusion);
@@ -260,14 +324,15 @@ export function composeHardRelationScenario(state, scenario = {}) {
 
   const reasoningEntry = {
     step: state.tick + 1,
-    workflow: 'relation_chain_hard_mode_m3c',
+    workflow: 'relation_chain_hard_mode_m3d',
     hardMode: true,
+    scenarioId,
     relation,
     subject,
     bridge,
     object,
-    secondHopBridge,
-    premiseTraceIds: [premise1.id, premise2?.id].filter(Boolean),
+    chainHopCount: hops.length,
+    premiseTraceIds: premiseIds,
     distractorCount: distractors.length,
     noisyCueCount: noisyCues.length,
     conflictTraceIds: conflictTraces.map((trace) => trace.id),
@@ -276,6 +341,7 @@ export function composeHardRelationScenario(state, scenario = {}) {
     conclusionTraceId: conclusion?.id ?? null,
     composedText: conclusion?.text ?? null,
     conflictResolution: {
+      policy: scenario.conflictResolutionPolicy || 'score-dominant',
       candidateScore,
       conflictScore,
       selected: conclusion ? 'candidate' : bestConflict?.id ?? null

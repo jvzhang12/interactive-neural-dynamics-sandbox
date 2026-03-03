@@ -1,4 +1,4 @@
-import { createInitialState, step } from '../src/core/neuralMemory.js';
+import { HARD_SCENARIO_PRESETS, createInitialState, step } from '../src/core/neuralMemory.js';
 import { createDemoSummary } from '../src/ui/demoSummary.js';
 
 let state = createInitialState(42);
@@ -20,6 +20,15 @@ const summaryEl = document.getElementById('summary');
 const timelineEl = document.getElementById('timeline');
 const traceLogEl = document.getElementById('traceLog');
 const reasoningTraceEl = document.getElementById('reasoningTrace');
+const hardScenarioPresetEl = document.getElementById('hardScenarioPreset');
+
+
+Object.values(HARD_SCENARIO_PRESETS).forEach((preset) => {
+  const option = document.createElement('option');
+  option.value = preset.id;
+  option.textContent = preset.label;
+  hardScenarioPresetEl.appendChild(option);
+});
 
 function setStatus(message, level = 'info') {
   statusEl.textContent = message;
@@ -124,7 +133,8 @@ function renderReasoningTrace(rows = []) {
       <td>${entry.step}</td>
       <td>${entry.workflow}</td>
       <td>${entry.steps.join('<br/>')}</td>
-      <td>${entry.conclusionTraceId}</td>
+      <td>${entry.conclusionTraceId ?? '—'}</td>
+      <td>${entry.outcome ?? 'composed'}</td>
     </tr>
   `).join('');
 
@@ -136,6 +146,7 @@ function renderReasoningTrace(rows = []) {
           <th>Workflow</th>
           <th>Reasoning chain</th>
           <th>Conclusion trace</th>
+          <th>Outcome</th>
         </tr>
       </thead>
       <tbody>${lines}</tbody>
@@ -285,33 +296,23 @@ document.getElementById('composeChainBtn').onclick = () => {
 
 
 document.getElementById('hardModePresetBtn').onclick = () => {
-  tick({
-    composeHardChain: {
-      subject: 'Cortex',
-      relation: 'activates',
-      bridge: 'Thalamus',
-      object: 'MotorOutput',
-      distractors: [
-        { subject: 'Amygdala', relation: 'activates', object: 'MotorOutput', strength: 0.49 },
-        { subject: 'Cortex', relation: 'activates', object: 'LanguageOutput', strength: 0.43 }
-      ],
-      noisyCues: [
-        { subject: 'Cortex', relation: 'weakly-activates', object: 'MotorOutput', strength: 0.38 }
-      ],
-      conflicts: [
-        { subject: 'Cortex', relation: 'activates', object: 'AutonomicOutput', strength: 0.61 }
-      ]
-    }
-  });
+  const selectedId = hardScenarioPresetEl.value;
+  const preset = HARD_SCENARIO_PRESETS[selectedId];
+  if (!preset) {
+    setStatus('Select a valid hard scenario preset.', 'warn');
+    return;
+  }
+
+  tick({ composeHardChain: { ...preset, scenarioId: preset.id } });
 
   const latest = (state.reasoningLog || [])[state.reasoningLog.length - 1];
-  if (!latest || latest.workflow !== 'relation_chain_hard_mode_m3c') {
-    setStatus('Hard mode preset ran, but no M3-C reasoning entry was recorded.', 'warn');
+  if (!latest || latest.workflow !== 'relation_chain_hard_mode_m3d') {
+    setStatus('Hard mode preset ran, but no M3-D reasoning entry was recorded.', 'warn');
     return;
   }
 
   const outcome = latest.outcome || 'unknown';
-  setStatus(`Hard mode outcome: ${outcome}${latest.composedText ? ` (${latest.composedText})` : ''}.`);
+  setStatus(`${preset.label} → ${outcome}${latest.composedText ? ` (${latest.composedText})` : ''}.`);
 };
 
 document.getElementById('runBtn').onclick = () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, forkTrace, step } from '../src/core/neuralMemory.js';
+import { HARD_SCENARIO_PRESETS, createInitialState, forkTrace, step } from '../src/core/neuralMemory.js';
 
 test('deterministic stepping with same seed and inputs', () => {
   const s1 = createInitialState(7);
@@ -258,7 +258,7 @@ test('hard mode composition adds distractors/noisy/conflicts and remains determi
 
   assert.deepEqual(a, b);
   const latest = a.reasoningLog[a.reasoningLog.length - 1];
-  assert.equal(latest.workflow, 'relation_chain_hard_mode_m3c');
+  assert.equal(latest.workflow, 'relation_chain_hard_mode_m3d');
   assert.equal(latest.distractorCount, 1);
   assert.equal(latest.noisyCueCount, 1);
   assert.ok(a.traceLog[0].operations.includes('compose-hard-chain'));
@@ -311,4 +311,41 @@ test('hard mode conflict resolution prefers existing conflict when stronger than
   assert.equal(latest.outcome, 'resolved_conflict_to_existing');
   assert.equal(latest.conclusionTraceId, null);
   assert.ok(latest.conflictResolution.selected);
+});
+
+
+test('M3-D deep chain preset composes 4-hop conclusion and is deterministic', () => {
+  const op = { composeHardChain: { ...HARD_SCENARIO_PRESETS.deep_chain_4hop, scenarioId: 'deep_chain_4hop' } };
+  let a = createInitialState(515);
+  let b = createInitialState(515);
+  a = step(a, op);
+  b = step(b, op);
+
+  assert.deepEqual(a, b);
+  const latest = a.reasoningLog[a.reasoningLog.length - 1];
+  assert.equal(latest.chainHopCount, 4);
+  assert.equal(latest.outcome, 'composed');
+  assert.equal(latest.composedText, 'Cortex activates MotorOutput');
+});
+
+test('M3-D adversarial near-miss preset keeps target composition and records distractors', () => {
+  let s = createInitialState(616);
+  s = step(s, { composeHardChain: { ...HARD_SCENARIO_PRESETS.adversarial_near_miss, scenarioId: 'adversarial_near_miss' } });
+
+  const latest = s.reasoningLog[s.reasoningLog.length - 1];
+  assert.equal(latest.scenarioId, 'adversarial_near_miss');
+  assert.ok(latest.distractorCount >= 3);
+  assert.equal(latest.outcome, 'composed');
+  assert.equal(latest.composedText, 'Hippocampus stabilizes RecallPlan');
+});
+
+test('M3-D contradictory branch updates resolve with latest revision policy', () => {
+  let s = createInitialState(717);
+  s = step(s, { composeHardChain: { ...HARD_SCENARIO_PRESETS.contradictory_branch_updates, scenarioId: 'contradictory_branch_updates' } });
+
+  const latest = s.reasoningLog[s.reasoningLog.length - 1];
+  assert.equal(latest.scenarioId, 'contradictory_branch_updates');
+  assert.equal(latest.outcome, 'resolved_conflict_latest_revision');
+  assert.equal(latest.conclusionTraceId, null);
+  assert.equal(latest.conflictResolution.policy, 'latest_revision_wins');
 });
