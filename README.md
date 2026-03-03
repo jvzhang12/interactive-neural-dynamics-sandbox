@@ -1,6 +1,6 @@
 # Interactive Neural Dynamics Sandbox
 
-M2-B completes the deterministic memory simulator with explicit drift timeline history plus fork-aware branch behavior.
+M3-A extends the deterministic memory simulator with a minimal multi-step reasoning operation trace log plus UI visibility, on top of M2-B drift/fork behavior.
 
 ## Development
 
@@ -37,3 +37,6 @@ Open the UI at:
 npm test
 npm run smoke
 ```
+
+
+See `MILESTONE_M3A.md` for acceptance criteria.

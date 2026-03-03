@@ -24,6 +24,7 @@
       .timeline-table { width: 100%; border-collapse: collapse; font-size: 12px; }
       .timeline-table th, .timeline-table td { border: 1px solid #e5e7eb; padding: 4px 6px; text-align: right; }
       .timeline-table th:first-child, .timeline-table td:first-child { text-align: center; }
+      .timeline-table td:nth-child(3) { text-align: left; }
     </style>
   </head>
   <body>
@@ -72,6 +73,13 @@
       <div class="section-title">Drift timeline (M2-B)</div>
       <div id="timeline"></div>
       <div class="help">Shows per-tick decay, consolidation, interference, fork creation, and net drift deltas.</div>
+    </div>
+
+
+    <div class="group">
+      <div class="section-title">Reasoning trace log (M3-A)</div>
+      <div id="traceLog"></div>
+      <div class="help">Per-step operation sequence for deterministic multi-step reasoning inspection.</div>
     </div>
 
     <pre id="state"></pre>

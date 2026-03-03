@@ -139,3 +139,46 @@ test('history timeline is deterministic for equivalent runs', () => {
 
   assert.deepEqual(a.history, b.history);
 });
+
+test('multi-step trace log is deterministic for identical seeded runs', () => {
+  let a = createInitialState(101);
+  let b = createInitialState(101);
+
+  const inputs = [
+    { encode: { text: 'map route', salience: 0.7 } },
+    { fork: { traceId: 'T1-1', text: 'map route alt', retention: 0.9 } },
+    { cue: 'route' },
+    null
+  ];
+
+  for (const input of inputs) {
+    a = step(a, input);
+    b = step(b, input);
+  }
+
+  assert.deepEqual(a.traceLog, b.traceLog);
+});
+
+test('trace log invariants hold across multi-step reasoning loop', () => {
+  let s = createInitialState(202);
+  s = step(s, { encode: { text: 'prepare notebook', salience: 0.8 } });
+  s = step(s, { cue: 'notebook' });
+  s = step(s, { fork: { traceId: 'T1-1', retention: 0.95 } });
+
+  assert.equal(s.traceLog.length, s.tick);
+
+  s.traceLog.forEach((entry, idx) => {
+    assert.equal(entry.step, idx + 1);
+    assert.ok(Array.isArray(entry.operations));
+    assert.ok(entry.operations[0] === 'decay');
+    assert.ok(entry.operations.includes('dynamics'));
+    assert.equal(typeof entry.traceCount, 'number');
+    assert.ok(entry.traceCount >= 0);
+    assert.equal(typeof entry.seedBefore, 'number');
+    assert.equal(typeof entry.seedAfter, 'number');
+  });
+
+  assert.deepEqual(s.traceLog[0].operations, ['decay', 'encode', 'dynamics']);
+  assert.deepEqual(s.traceLog[1].operations, ['decay', 'dynamics', 'recall']);
+  assert.deepEqual(s.traceLog[2].operations, ['decay', 'fork', 'dynamics']);
+});

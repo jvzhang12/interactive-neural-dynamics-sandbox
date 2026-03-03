@@ -14,6 +14,7 @@ const statusEl = document.getElementById('status');
 const runStateBadgeEl = document.getElementById('runStateBadge');
 const summaryEl = document.getElementById('summary');
 const timelineEl = document.getElementById('timeline');
+const traceLogEl = document.getElementById('traceLog');
 
 function setStatus(message, level = 'info') {
   statusEl.textContent = message;
@@ -67,6 +68,42 @@ function renderTimeline(rows = []) {
   `;
 }
 
+
+function renderTraceLog(rows = []) {
+  if (!rows.length) {
+    traceLogEl.innerHTML = '<div class="help">No multi-step trace entries yet. Execute step actions to populate the operation trace log.</div>';
+    return;
+  }
+
+  const lines = rows
+    .slice(-10)
+    .map((entry) => `
+      <tr>
+        <td>${entry.step}</td>
+        <td>${entry.traceCount}</td>
+        <td>${entry.operations.join(' → ')}</td>
+        <td>${entry.recallTraceId ?? '—'}</td>
+        <td>${entry.strongestTraceId ?? '—'}</td>
+      </tr>
+    `)
+    .join('');
+
+  traceLogEl.innerHTML = `
+    <table class="timeline-table">
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Traces</th>
+          <th>Operations</th>
+          <th>Recall</th>
+          <th>Strongest</th>
+        </tr>
+      </thead>
+      <tbody>${lines}</tbody>
+    </table>
+  `;
+}
+
 function renderSummary() {
   const summary = createDemoSummary(state);
   summaryEl.innerHTML = [
@@ -85,6 +122,7 @@ function renderSummary() {
   ].join('');
 
   renderTimeline(summary.recentHistory);
+  renderTraceLog(state.traceLog || []);
 }
 
 function render() {

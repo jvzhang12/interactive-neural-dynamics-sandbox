@@ -5,7 +5,8 @@ export function createInitialState(seed = 1) {
     attention: 0.6,
     traces: [],
     lastRecall: null,
-    history: []
+    history: [],
+    traceLog: []
   };
 }
 
@@ -130,8 +131,23 @@ function pushHistory(state, payload) {
   return [...(state.history || []), entry];
 }
 
+function pushTraceLog(state, payload) {
+  const entry = {
+    step: state.tick + 1,
+    seedBefore: payload.seedBefore,
+    seedAfter: payload.seedAfter,
+    traceCount: payload.traceCount,
+    operations: payload.operations,
+    recallTraceId: payload.recallTraceId,
+    strongestTraceId: payload.strongestTraceId
+  };
+  return [...(state.traceLog || []), entry];
+}
+
 export function step(state, input = null) {
   const prevTotalStrength = sumStrength(state.traces);
+  const operations = ["decay"];
+  const seedBefore = state.seed;
 
   let decayLoss = 0;
   let next = {
@@ -145,6 +161,7 @@ export function step(state, input = null) {
 
   if (input?.encode) {
     next = encode(next, input.encode.text, input.encode.salience ?? 0.5);
+    operations.push("encode");
   }
 
   const beforeForkCount = next.traces.filter((trace) => trace.forkOf).length;
@@ -153,6 +170,7 @@ export function step(state, input = null) {
       text: input.fork.text,
       retention: input.fork.retention
     });
+    operations.push("fork");
   }
   const afterForkCount = next.traces.filter((trace) => trace.forkOf).length;
 
@@ -161,11 +179,13 @@ export function step(state, input = null) {
     ...next,
     traces: dynamics.traces
   };
+  operations.push("dynamics");
 
   let r = null;
   let seed = next.seed;
   if (input?.cue) {
     [r, seed] = recall(next, input.cue, seed);
+    operations.push("recall");
   }
 
   const totalStrength = sumStrength(next.traces);
@@ -188,6 +208,14 @@ export function step(state, input = null) {
       decayLoss: Number(decayLoss.toFixed(6)),
       consolidationGain: dynamics.effects.consolidationGain,
       interferenceLoss: dynamics.effects.interferenceLoss
+    }),
+    traceLog: pushTraceLog(next, {
+      seedBefore,
+      seedAfter: seed,
+      traceCount: next.traces.length,
+      operations,
+      recallTraceId: r?.traceId ?? null,
+      strongestTraceId: strongestTrace?.id ?? null
     })
   };
 }
