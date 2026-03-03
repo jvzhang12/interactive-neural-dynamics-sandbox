@@ -64,6 +64,25 @@ function makeRelationTraceText(subject, relation, object) {
   return `${subject} ${relation} ${object}`;
 }
 
+function toFactTrace(baseState, fact = {}, defaults = {}) {
+  const subject = String(fact.subject || '').trim();
+  const relation = String(fact.relation || defaults.relation || '->').trim() || '->';
+  const object = String(fact.object || '').trim();
+  if (!subject || !object) return null;
+
+  return {
+    id: nextTraceId(baseState),
+    text: makeRelationTraceText(subject, relation, object),
+    strength: Number(Math.max(0.05, Math.min(1, fact.strength ?? defaults.strength ?? 0.5)).toFixed(6)),
+    age: 0,
+    reasoningRole: defaults.reasoningRole || 'fact',
+    relation,
+    subject,
+    object,
+    ...(defaults.extra || {})
+  };
+}
+
 export function composeRelationChain(state, composition = {}) {
   const subject = String(composition.subject || '').trim();
   const bridge = String(composition.bridge || '').trim();
@@ -145,6 +164,134 @@ export function composeRelationChain(state, composition = {}) {
     reasoningEntry
   ];
 }
+
+
+export function composeHardRelationScenario(state, scenario = {}) {
+  const subject = String(scenario.subject || '').trim();
+  const relation = String(scenario.relation || '->').trim() || '->';
+  const bridge = String(scenario.bridge || '').trim();
+  const object = String(scenario.object || '').trim();
+
+  if (!subject || !bridge || !object) return [state, null];
+
+  let next = { ...state, traces: [...state.traces] };
+  const hardTraceIds = [];
+  const steps = [];
+
+  const premise1 = toFactTrace(next, { subject, relation, object: bridge, strength: 0.8 }, { reasoningRole: 'premise' });
+  if (!premise1) return [state, null];
+  next.traces.push(premise1);
+  hardTraceIds.push(premise1.id);
+  steps.push(`P1: ${premise1.text}`);
+
+  const secondHopBridge = String(scenario.secondHopBridge || bridge).trim();
+  const wrongBridge = secondHopBridge !== bridge;
+  const premise2 = toFactTrace(
+    next,
+    { subject: secondHopBridge, relation, object, strength: wrongBridge ? 0.55 : 0.78 },
+    { reasoningRole: wrongBridge ? 'premise-mismatch' : 'premise' }
+  );
+  if (premise2) {
+    next.traces.push(premise2);
+    hardTraceIds.push(premise2.id);
+    steps.push(`P2: ${premise2.text}${wrongBridge ? ' [bridge mismatch]' : ''}`);
+  }
+
+  const distractors = Array.isArray(scenario.distractors) ? scenario.distractors : [];
+  for (const d of distractors) {
+    const trace = toFactTrace(next, d, { relation, strength: 0.46, reasoningRole: 'distractor' });
+    if (!trace) continue;
+    next.traces.push(trace);
+    hardTraceIds.push(trace.id);
+  }
+
+  const noisyCues = Array.isArray(scenario.noisyCues) ? scenario.noisyCues : [];
+  for (const noisy of noisyCues) {
+    const trace = toFactTrace(next, noisy, { relation, strength: 0.41, reasoningRole: 'noisy' });
+    if (!trace) continue;
+    next.traces.push(trace);
+    hardTraceIds.push(trace.id);
+  }
+
+  const conflicts = Array.isArray(scenario.conflicts) ? scenario.conflicts : [];
+  const conflictTraces = [];
+  for (const c of conflicts) {
+    const trace = toFactTrace(next, c, { relation, strength: 0.58, reasoningRole: 'conflict' });
+    if (!trace) continue;
+    conflictTraces.push(trace);
+    next.traces.push(trace);
+    hardTraceIds.push(trace.id);
+  }
+
+  const supportStrength = (premise1?.strength || 0) + (premise2?.strength || 0);
+  const bestConflict = conflictTraces
+    .filter((trace) => trace.subject === subject && trace.relation === relation)
+    .reduce((best, trace) => (!best || trace.strength > best.strength ? trace : best), null);
+
+  const candidateScore = Number((supportStrength - noisyCues.length * 0.08 - distractors.length * 0.04).toFixed(6));
+  const conflictScore = Number((bestConflict?.strength || 0).toFixed(6));
+
+  let conclusion = null;
+  let outcome = 'composed';
+  if (wrongBridge) {
+    outcome = 'failed_wrong_bridge';
+    steps.push('C: blocked (bridge mismatch)');
+  } else if (bestConflict && conflictScore >= candidateScore) {
+    outcome = 'resolved_conflict_to_existing';
+    steps.push(`C: conflict preferred (${bestConflict.text})`);
+  } else {
+    conclusion = {
+      id: nextTraceId(next),
+      text: makeRelationTraceText(subject, relation, object),
+      strength: Number(Math.max(0.05, Math.min(1, 0.86 - noisyCues.length * 0.06 - distractors.length * 0.03)).toFixed(6)),
+      age: 0,
+      reasoningRole: 'hard-conclusion',
+      relation,
+      subject,
+      object,
+      derivedFrom: [premise1.id, premise2?.id].filter(Boolean),
+      rule: 'transitive-hard-composition-v1',
+      hardMode: true
+    };
+    next.traces.push(conclusion);
+    hardTraceIds.push(conclusion.id);
+    steps.push(`C: ${conclusion.text}`);
+  }
+
+  const reasoningEntry = {
+    step: state.tick + 1,
+    workflow: 'relation_chain_hard_mode_m3c',
+    hardMode: true,
+    relation,
+    subject,
+    bridge,
+    object,
+    secondHopBridge,
+    premiseTraceIds: [premise1.id, premise2?.id].filter(Boolean),
+    distractorCount: distractors.length,
+    noisyCueCount: noisyCues.length,
+    conflictTraceIds: conflictTraces.map((trace) => trace.id),
+    hardTraceIds,
+    outcome,
+    conclusionTraceId: conclusion?.id ?? null,
+    composedText: conclusion?.text ?? null,
+    conflictResolution: {
+      candidateScore,
+      conflictScore,
+      selected: conclusion ? 'candidate' : bestConflict?.id ?? null
+    },
+    steps
+  };
+
+  return [
+    {
+      ...next,
+      reasoningLog: [...(state.reasoningLog || []), reasoningEntry]
+    },
+    reasoningEntry
+  ];
+}
+
 
 function tokenize(text) {
   return new Set(
@@ -271,6 +418,15 @@ export function step(state, input = null) {
     reasoningEntry = entry;
     if (entry) {
       operations.push('compose-chain');
+    }
+  }
+
+  if (input?.composeHardChain) {
+    const [withHardComposition, entry] = composeHardRelationScenario(next, input.composeHardChain);
+    next = withHardComposition;
+    reasoningEntry = entry;
+    if (entry) {
+      operations.push('compose-hard-chain');
     }
   }
   const reasoningAfter = (next.reasoningLog || []).length;

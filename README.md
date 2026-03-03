@@ -1,6 +1,6 @@
 # Interactive Neural Dynamics Sandbox
 
-M3-B extends the simulator from generic trace infrastructure into explicit compositional reasoning behavior with deterministic replay checks.
+M3-C extends compositional reasoning with hard scenarios (distractors, noisy cues, conflicting branches, and wrong-bridge failure handling) while preserving deterministic replay for fixed seed + operations.
 
 ## Development
 
@@ -11,7 +11,7 @@ npm run dev
 Serves the repository root at `http://localhost:4173/`.
 Open UI at `http://localhost:4173/app/`.
 
-## M3-B compositional workflow
+## M3-C hard compositional workflow
 
 1. In **Compositional reasoning chain (M3-B)** enter:
    - Subject (e.g. `Cortex`)
@@ -19,18 +19,19 @@ Open UI at `http://localhost:4173/app/`.
    - Bridge (e.g. `Thalamus`)
    - Object (e.g. `MotorOutput`)
 2. Click **Compose 2-hop chain + Step**.
-3. Validate output:
-   - status shows composed conclusion text and trace id,
-   - state JSON includes 3 added traces (2 premises + 1 conclusion),
-   - conclusion includes `derivedFrom` provenance,
-   - **Compositional reasoning trace (M3-B)** displays 3-step chain.
+3. Optional: click **Run M3-C hard mode preset + Step** to inject hard scenario facts.
+4. Validate output:
+   - status shows hard-mode outcome and composed text (if successful),
+   - state JSON includes hard traces (`reasoningRole`: distractor/noisy/conflict/hard-conclusion),
+   - wrong-bridge scenarios record `outcome: failed_wrong_bridge` with no hard conclusion,
+   - reasoning log entry uses workflow `relation_chain_hard_mode_m3c`.
 
 ## Verification commands
 
 ```bash
 npm test
 npm run smoke
-node --input-type=module -e "import {createInitialState,step} from './src/core/neuralMemory.js'; const ops=[{composeChain:{subject:'A',relation:'links',bridge:'B',object:'C'}},{cue:'A links C'},{composeChain:{subject:'N1',relation:'feeds',bridge:'N2',object:'N3'}}]; let a=createInitialState(77),b=createInitialState(77); for (const op of ops){a=step(a,op);b=step(b,op);} console.log(JSON.stringify(a)===JSON.stringify(b)?'DETERMINISTIC_REPLAY:PASS':'DETERMINISTIC_REPLAY:FAIL');"
+node --input-type=module -e "import {createInitialState,step} from './src/core/neuralMemory.js'; const ops=[{composeHardChain:{subject:'Cortex',relation:'activates',bridge:'Thalamus',object:'MotorOutput',distractors:[{subject:'Amygdala',relation:'activates',object:'MotorOutput'}],noisyCues:[{subject:'Cortex',relation:'weakly-activates',object:'MotorOutput'}],conflicts:[{subject:'Cortex',relation:'activates',object:'AutonomicOutput',strength:0.61}]}}]; let a=createInitialState(303),b=createInitialState(303); for (const op of ops){a=step(a,op);b=step(b,op);} console.log(JSON.stringify(a)===JSON.stringify(b)?'DETERMINISTIC_REPLAY:PASS':'DETERMINISTIC_REPLAY:FAIL');"
 ```
 
-See `MILESTONE_M3B.md` for binary acceptance criteria.
+See `MILESTONE_M3C.md` for binary gates and explicit fail conditions.

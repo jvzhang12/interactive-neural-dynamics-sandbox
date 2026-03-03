@@ -283,6 +283,37 @@ document.getElementById('composeChainBtn').onclick = () => {
   setStatus(`Composed chain: ${latest.composedText} (${latest.conclusionTraceId}).`);
 };
 
+
+document.getElementById('hardModePresetBtn').onclick = () => {
+  tick({
+    composeHardChain: {
+      subject: 'Cortex',
+      relation: 'activates',
+      bridge: 'Thalamus',
+      object: 'MotorOutput',
+      distractors: [
+        { subject: 'Amygdala', relation: 'activates', object: 'MotorOutput', strength: 0.49 },
+        { subject: 'Cortex', relation: 'activates', object: 'LanguageOutput', strength: 0.43 }
+      ],
+      noisyCues: [
+        { subject: 'Cortex', relation: 'weakly-activates', object: 'MotorOutput', strength: 0.38 }
+      ],
+      conflicts: [
+        { subject: 'Cortex', relation: 'activates', object: 'AutonomicOutput', strength: 0.61 }
+      ]
+    }
+  });
+
+  const latest = (state.reasoningLog || [])[state.reasoningLog.length - 1];
+  if (!latest || latest.workflow !== 'relation_chain_hard_mode_m3c') {
+    setStatus('Hard mode preset ran, but no M3-C reasoning entry was recorded.', 'warn');
+    return;
+  }
+
+  const outcome = latest.outcome || 'unknown';
+  setStatus(`Hard mode outcome: ${outcome}${latest.composedText ? ` (${latest.composedText})` : ''}.`);
+};
+
 document.getElementById('runBtn').onclick = () => {
   if (timer !== null) return;
   timer = setInterval(() => tick(), 500);

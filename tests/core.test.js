@@ -230,3 +230,85 @@ test('compose chain workflow is deterministic for same seed and same operation s
 
   assert.deepEqual(a, b);
 });
+
+
+test('hard mode composition adds distractors/noisy/conflicts and remains deterministic', () => {
+  const op = {
+    composeHardChain: {
+      subject: 'Cortex',
+      relation: 'activates',
+      bridge: 'Thalamus',
+      object: 'MotorOutput',
+      distractors: [
+        { subject: 'Amygdala', relation: 'activates', object: 'MotorOutput' }
+      ],
+      noisyCues: [
+        { subject: 'Cortex', relation: 'weakly-activates', object: 'MotorOutput' }
+      ],
+      conflicts: [
+        { subject: 'Cortex', relation: 'activates', object: 'AutonomicOutput', strength: 0.62 }
+      ]
+    }
+  };
+
+  let a = createInitialState(303);
+  let b = createInitialState(303);
+  a = step(a, op);
+  b = step(b, op);
+
+  assert.deepEqual(a, b);
+  const latest = a.reasoningLog[a.reasoningLog.length - 1];
+  assert.equal(latest.workflow, 'relation_chain_hard_mode_m3c');
+  assert.equal(latest.distractorCount, 1);
+  assert.equal(latest.noisyCueCount, 1);
+  assert.ok(a.traceLog[0].operations.includes('compose-hard-chain'));
+});
+
+test('hard mode fails with wrong bridge and does not emit composed conclusion', () => {
+  let s = createInitialState(808);
+  s = step(s, {
+    composeHardChain: {
+      subject: 'A',
+      relation: 'links',
+      bridge: 'B',
+      secondHopBridge: 'X',
+      object: 'C'
+    }
+  });
+
+  const latest = s.reasoningLog[s.reasoningLog.length - 1];
+  assert.equal(latest.outcome, 'failed_wrong_bridge');
+  assert.equal(latest.conclusionTraceId, null);
+  const hardConclusion = s.traces.find((t) => t.reasoningRole === 'hard-conclusion');
+  assert.equal(hardConclusion, undefined);
+});
+
+test('hard mode conflict resolution prefers existing conflict when stronger than candidate', () => {
+  let s = createInitialState(909);
+  s = step(s, {
+    composeHardChain: {
+      subject: 'Cortex',
+      relation: 'activates',
+      bridge: 'Thalamus',
+      object: 'MotorOutput',
+      distractors: [{ subject: 'd1', relation: 'activates', object: 'x' }, { subject: 'd2', relation: 'activates', object: 'y' }],
+      noisyCues: [
+        { subject: 'n1', relation: 'activates', object: 'z' },
+        { subject: 'n2', relation: 'activates', object: 'q' },
+        { subject: 'n3', relation: 'activates', object: 'w' },
+        { subject: 'n4', relation: 'activates', object: 'e' },
+        { subject: 'n5', relation: 'activates', object: 'r' },
+        { subject: 'n6', relation: 'activates', object: 't' },
+        { subject: 'n7', relation: 'activates', object: 'u' }
+      ],
+      conflicts: [
+        { subject: 'Cortex', relation: 'activates', object: 'AutonomicOutput', strength: 0.95 }
+      ]
+    }
+  });
+
+  const latest = s.reasoningLog[s.reasoningLog.length - 1];
+  assert.equal(latest.outcome, 'resolved_conflict_to_existing');
+  assert.equal(latest.conclusionTraceId, null);
+  assert.ok(latest.conflictResolution.selected);
+});
