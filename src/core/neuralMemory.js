@@ -4,7 +4,8 @@ export function createInitialState(seed = 1) {
     seed,
     attention: 0.6,
     traces: [],
-    lastRecall: null
+    lastRecall: null,
+    history: []
   };
 }
 
@@ -81,7 +82,10 @@ function overlapScore(a, b) {
 }
 
 function applyDynamics(traces, attention) {
-  return traces.map((trace, idx) => {
+  let consolidationGain = 0;
+  let interferenceLoss = 0;
+
+  const updated = traces.map((trace, idx) => {
     const consolidation = trace.age >= 2 ? 0.02 * attention : 0;
     const interference = traces.reduce((sum, other, j) => {
       if (idx === j) return sum;
@@ -89,28 +93,73 @@ function applyDynamics(traces, attention) {
     }, 0);
 
     const nextStrength = Math.max(0, Math.min(1, trace.strength + consolidation - interference));
+    const delta = nextStrength - trace.strength;
+    if (delta > 0) consolidationGain += delta;
+    if (delta < 0) interferenceLoss += -delta;
     return { ...trace, strength: Number(nextStrength.toFixed(6)) };
   });
+
+  return {
+    traces: updated,
+    effects: {
+      consolidationGain: Number(consolidationGain.toFixed(6)),
+      interferenceLoss: Number(interferenceLoss.toFixed(6))
+    }
+  };
+}
+
+function sumStrength(traces = []) {
+  return Number(traces.reduce((sum, trace) => sum + trace.strength, 0).toFixed(6));
+}
+
+function pushHistory(state, payload) {
+  const entry = {
+    tick: state.tick + 1,
+    traceCount: payload.traces.length,
+    forkCount: payload.traces.filter((trace) => trace.forkOf).length,
+    forksCreated: payload.forksCreated,
+    totalStrength: payload.totalStrength,
+    avgStrength: Number((payload.traces.length ? payload.totalStrength / payload.traces.length : 0).toFixed(6)),
+    decayLoss: payload.decayLoss,
+    consolidationGain: payload.consolidationGain,
+    interferenceLoss: payload.interferenceLoss,
+    netDrift: Number((payload.totalStrength - payload.prevTotalStrength).toFixed(6)),
+    strongestTraceId: payload.strongestTraceId
+  };
+
+  return [...(state.history || []), entry];
 }
 
 export function step(state, input = null) {
+  const prevTotalStrength = sumStrength(state.traces);
+
+  let decayLoss = 0;
   let next = {
     ...state,
-    traces: state.traces.map((t) => ({ ...t, age: t.age + 1, strength: Math.max(0, t.strength * 0.98) }))
+    traces: state.traces.map((t) => {
+      const afterDecay = Math.max(0, t.strength * 0.98);
+      decayLoss += Math.max(0, t.strength - afterDecay);
+      return { ...t, age: t.age + 1, strength: afterDecay };
+    })
   };
+
   if (input?.encode) {
     next = encode(next, input.encode.text, input.encode.salience ?? 0.5);
   }
+
+  const beforeForkCount = next.traces.filter((trace) => trace.forkOf).length;
   if (input?.fork) {
     next = forkTrace(next, input.fork.traceId, {
       text: input.fork.text,
       retention: input.fork.retention
     });
   }
+  const afterForkCount = next.traces.filter((trace) => trace.forkOf).length;
 
+  const dynamics = applyDynamics(next.traces, next.attention);
   next = {
     ...next,
-    traces: applyDynamics(next.traces, next.attention)
+    traces: dynamics.traces
   };
 
   let r = null;
@@ -119,11 +168,27 @@ export function step(state, input = null) {
     [r, seed] = recall(next, input.cue, seed);
   }
 
+  const totalStrength = sumStrength(next.traces);
+  const strongestTrace = next.traces.reduce((best, trace) => {
+    if (!best || trace.strength > best.strength) return trace;
+    return best;
+  }, null);
+
   return {
     ...next,
     seed,
     tick: next.tick + 1,
-    lastRecall: r
+    lastRecall: r,
+    history: pushHistory(next, {
+      traces: next.traces,
+      forksCreated: Math.max(0, afterForkCount - beforeForkCount),
+      prevTotalStrength,
+      totalStrength,
+      strongestTraceId: strongestTrace?.id ?? null,
+      decayLoss: Number(decayLoss.toFixed(6)),
+      consolidationGain: dynamics.effects.consolidationGain,
+      interferenceLoss: dynamics.effects.interferenceLoss
+    })
   };
 }
 

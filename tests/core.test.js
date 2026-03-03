@@ -101,3 +101,41 @@ test('fork operation uses fallback text and clamped retention deterministically'
   assert.ok(forked.strength <= 1);
   assert.ok(forked.strength >= source.strength);
 });
+
+test('history timeline increments deterministically with drift effect fields', () => {
+  let state = createInitialState(9);
+  state = step(state, { encode: { text: 'train schedule', salience: 0.8 } });
+  state = step(state, { encode: { text: 'train station', salience: 0.7 } });
+  state = step(state, { fork: { traceId: 'T1-1', text: 'train schedule (fork)', retention: 0.9 } });
+
+  assert.equal(state.history.length, 3);
+  assert.deepEqual(state.history.map((entry) => entry.tick), [1, 2, 3]);
+
+  const third = state.history[2];
+  assert.equal(third.forksCreated, 1);
+  assert.ok(third.decayLoss >= 0);
+  assert.ok(third.consolidationGain >= 0);
+  assert.ok(third.interferenceLoss >= 0);
+  assert.equal(typeof third.netDrift, 'number');
+  assert.equal(third.strongestTraceId, 'T1-1');
+});
+
+test('history timeline is deterministic for equivalent runs', () => {
+  let a = createInitialState(77);
+  let b = createInitialState(77);
+
+  const inputs = [
+    { encode: { text: 'alpha beta', salience: 0.8 } },
+    { encode: { text: 'beta gamma', salience: 0.6 } },
+    { cue: 'beta' },
+    { fork: { traceId: 'T1-1', retention: 0.9 } },
+    null
+  ];
+
+  for (const input of inputs) {
+    a = step(a, input);
+    b = step(b, input);
+  }
+
+  assert.deepEqual(a.history, b.history);
+});

@@ -21,6 +21,9 @@
       .summary strong { display: inline-block; min-width: 130px; }
       .section-title { font-weight: 700; margin-bottom: 6px; }
       .help { color: #6b7280; font-size: 12px; margin-top: 4px; }
+      .timeline-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .timeline-table th, .timeline-table td { border: 1px solid #e5e7eb; padding: 4px 6px; text-align: right; }
+      .timeline-table th:first-child, .timeline-table td:first-child { text-align: center; }
     </style>
   </head>
   <body>
@@ -64,6 +67,13 @@
     </div>
 
     <div id="summary" class="summary"></div>
+
+    <div class="group">
+      <div class="section-title">Drift timeline (M2-B)</div>
+      <div id="timeline"></div>
+      <div class="help">Shows per-tick decay, consolidation, interference, fork creation, and net drift deltas.</div>
+    </div>
+
     <pre id="state"></pre>
 
     <script type="module" src="./main.js"></script>

@@ -1,6 +1,6 @@
 # Interactive Neural Dynamics Sandbox
 
-M2-A extends the deterministic memory simulator with visible trace forking so alternate memory branches can be explored without randomness drift.
+M2-B completes the deterministic memory simulator with explicit drift timeline history plus fork-aware branch behavior.
 
 ## Development
 
@@ -15,7 +15,7 @@ Open the UI at:
 
 - `http://localhost:4173/app/`
 
-## M2-A fork interaction flow (exact)
+## M2-B interaction flow (exact)
 
 1. Enter memory text and click **Encode + Step**.
 2. In **Fork interaction (M2-A)**:
@@ -27,6 +27,9 @@ Open the UI at:
    - status line shows `Forked <source> → <new id>`
    - JSON state adds a new trace with `forkOf: <source id>`
    - summary updates **Fork count**, **Forked sources**, and **Latest fork**.
+5. Validate drift timeline panel:
+   - per-tick rows include **Decay**, **Consol.**, **Interf.**, **Drift Δ**, and **+Forks**
+   - summary includes cumulative drift totals and timeline point count.
 
 ## Verification commands
 
@@ -34,25 +37,3 @@ Open the UI at:
 npm test
 npm run smoke
 ```
-
-Smoke command behavior:
-- starts an isolated local server (prefers `:4173`, auto-falls forward up to 49 ports)
-- verifies `http://localhost:<port>/app/` responds
-- runs Node test suite
-
-To explicitly validate port-conflict recovery behavior:
-
-```bash
-npm run smoke:check-conflict
-```
-
-## Neural memory module source of truth
-
-`neuralMemory` is defined in **one canonical file**:
-
-- `src/core/neuralMemory.js`
-
-Both test code and browser UI import from this shared path:
-
-- tests: `tests/core.test.js` -> `../src/core/neuralMemory.js`
-- app: `app/main.js` -> `../src/core/neuralMemory.js`

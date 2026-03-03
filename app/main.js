@@ -13,6 +13,7 @@ const forkRetention = document.getElementById('forkRetention');
 const statusEl = document.getElementById('status');
 const runStateBadgeEl = document.getElementById('runStateBadge');
 const summaryEl = document.getElementById('summary');
+const timelineEl = document.getElementById('timeline');
 
 function setStatus(message, level = 'info') {
   statusEl.textContent = message;
@@ -22,6 +23,48 @@ function setStatus(message, level = 'info') {
 function setRunStateBadge(isRunning) {
   runStateBadgeEl.textContent = isRunning ? 'Running' : 'Paused';
   runStateBadgeEl.className = `badge ${isRunning ? 'running' : 'paused'}`;
+}
+
+function renderTimeline(rows = []) {
+  if (!rows.length) {
+    timelineEl.innerHTML = '<div class="help">No timeline data yet. Step the simulation to build drift history.</div>';
+    return;
+  }
+
+  const lines = rows
+    .map((entry) => `
+      <tr>
+        <td>${entry.tick}</td>
+        <td>${entry.traceCount}</td>
+        <td>${entry.forkCount}</td>
+        <td>${entry.forksCreated}</td>
+        <td>${entry.decayLoss.toFixed(3)}</td>
+        <td>${entry.consolidationGain.toFixed(3)}</td>
+        <td>${entry.interferenceLoss.toFixed(3)}</td>
+        <td>${entry.netDrift.toFixed(3)}</td>
+        <td>${entry.totalStrength.toFixed(3)}</td>
+      </tr>
+    `)
+    .join('');
+
+  timelineEl.innerHTML = `
+    <table class="timeline-table">
+      <thead>
+        <tr>
+          <th>Tick</th>
+          <th>Traces</th>
+          <th>Forks</th>
+          <th>+Forks</th>
+          <th>Decay</th>
+          <th>Consol.</th>
+          <th>Interf.</th>
+          <th>Drift Δ</th>
+          <th>Total Str.</th>
+        </tr>
+      </thead>
+      <tbody>${lines}</tbody>
+    </table>
+  `;
 }
 
 function renderSummary() {
@@ -34,8 +77,14 @@ function renderSummary() {
     `<div><strong>Forked sources</strong> ${summary.forkSourceCount}</div>`,
     `<div><strong>Latest fork</strong> ${summary.latestFork}</div>`,
     `<div><strong>Top recall</strong> ${summary.topRecall}</div>`,
-    `<div><strong>Strongest trace</strong> ${summary.strongestTrace}</div>`
+    `<div><strong>Strongest trace</strong> ${summary.strongestTrace}</div>`,
+    `<div><strong>Cumulative decay</strong> ${summary.cumulativeDecay.toFixed(3)}</div>`,
+    `<div><strong>Cumulative consolidation</strong> ${summary.cumulativeConsolidation.toFixed(3)}</div>`,
+    `<div><strong>Cumulative interference</strong> ${summary.cumulativeInterference.toFixed(3)}</div>`,
+    `<div><strong>Timeline points</strong> ${summary.historyLength}</div>`
   ].join('');
+
+  renderTimeline(summary.recentHistory);
 }
 
 function render() {
