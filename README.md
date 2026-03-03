@@ -1,6 +1,6 @@
 # Interactive Neural Dynamics Sandbox
 
-M2-A extends the deterministic memory simulator with trace forking so alternate memory branches can be explored without randomness drift.
+M2-A extends the deterministic memory simulator with visible trace forking so alternate memory branches can be explored without randomness drift.
 
 ## Development
 
@@ -15,11 +15,18 @@ Open the UI at:
 
 - `http://localhost:4173/app/`
 
-## M2-A interactions added
+## M2-A fork interaction flow (exact)
 
-- **Fork + Step** control now clones an existing trace into a deterministic fork branch.
-- Forked traces carry a `forkOf` parent pointer in state JSON.
-- Summary panel includes **Fork count**.
+1. Enter memory text and click **Encode + Step**.
+2. In **Fork interaction (M2-A)**:
+   - set **Source trace id** (e.g. `T1-1`),
+   - optionally set **Fork text override**,
+   - optionally set **Retention** (`0.05` to `1.00`).
+3. Click **Fork + Step**.
+4. Validate in UI:
+   - status line shows `Forked <source> → <new id>`
+   - JSON state adds a new trace with `forkOf: <source id>`
+   - summary updates **Fork count**, **Forked sources**, and **Latest fork**.
 
 ## Verification commands
 

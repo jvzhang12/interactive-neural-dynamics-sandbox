@@ -8,6 +8,8 @@ const stateEl = document.getElementById('state');
 const encodeText = document.getElementById('encodeText');
 const cueText = document.getElementById('cueText');
 const forkTraceId = document.getElementById('forkTraceId');
+const forkText = document.getElementById('forkText');
+const forkRetention = document.getElementById('forkRetention');
 const statusEl = document.getElementById('status');
 const runStateBadgeEl = document.getElementById('runStateBadge');
 const summaryEl = document.getElementById('summary');
@@ -27,7 +29,10 @@ function renderSummary() {
   summaryEl.innerHTML = [
     `<div><strong>Tick</strong> ${summary.tick}</div>`,
     `<div><strong>Trace count</strong> ${summary.traceCount}</div>`,
+    `<div><strong>Root traces</strong> ${summary.rootCount}</div>`,
     `<div><strong>Fork count</strong> ${summary.forkCount}</div>`,
+    `<div><strong>Forked sources</strong> ${summary.forkSourceCount}</div>`,
+    `<div><strong>Latest fork</strong> ${summary.latestFork}</div>`,
     `<div><strong>Top recall</strong> ${summary.topRecall}</div>`,
     `<div><strong>Strongest trace</strong> ${summary.strongestTrace}</div>`
   ].join('');
@@ -76,7 +81,7 @@ document.getElementById('recallBtn').onclick = () => {
 document.getElementById('forkBtn').onclick = () => {
   const traceId = forkTraceId.value.trim();
   if (!traceId) {
-    setStatus('Enter a trace id to fork (e.g., T1-1).', 'warn');
+    setStatus('Enter a source trace id to fork (e.g., T1-1).', 'warn');
     return;
   }
 
@@ -86,8 +91,38 @@ document.getElementById('forkBtn').onclick = () => {
     return;
   }
 
-  tick({ fork: { traceId, text: `${source.text} (fork)` } });
-  setStatus(`Forked ${traceId}.`);
+  const textValue = forkText.value.trim();
+  const retentionRaw = forkRetention.value.trim();
+  const retentionValue = retentionRaw ? Number(retentionRaw) : undefined;
+
+  if (retentionRaw && (!Number.isFinite(retentionValue) || retentionValue < 0.05 || retentionValue > 1)) {
+    setStatus('Retention must be a number between 0.05 and 1.00.', 'warn');
+    return;
+  }
+
+  const beforeForkCount = state.traces.filter((trace) => trace.forkOf).length;
+  tick({
+    fork: {
+      traceId,
+      text: textValue || undefined,
+      retention: retentionValue
+    }
+  });
+
+  const forkedTrace = state.traces[state.traces.length - 1];
+  const afterForkCount = state.traces.filter((trace) => trace.forkOf).length;
+  const createdFork = forkedTrace?.forkOf === traceId && afterForkCount === beforeForkCount + 1;
+
+  if (!createdFork) {
+    setStatus(`Fork request for ${traceId} did not create a branch.`, 'warn');
+    return;
+  }
+
+  forkTraceId.value = '';
+  forkText.value = '';
+  forkRetention.value = '';
+
+  setStatus(`Forked ${traceId} → ${forkedTrace.id}${retentionValue ? ` (retention ${retentionValue.toFixed(2)})` : ''}.`);
 };
 
 document.getElementById('runBtn').onclick = () => {

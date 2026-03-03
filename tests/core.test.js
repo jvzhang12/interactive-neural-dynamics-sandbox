@@ -84,3 +84,20 @@ test('direct fork helper is deterministic for identical states/options', () => {
 
   assert.deepEqual(fa, fb);
 });
+
+
+test('fork operation uses fallback text and clamped retention deterministically', () => {
+  let s = createInitialState(33);
+  s = step(s, { encode: { text: 'Primary branch task', salience: 0.9 } });
+  s = step(s, { fork: { traceId: 'T1-1', retention: 9 } });
+
+  const source = s.traces.find((trace) => trace.id === 'T1-1');
+  const forked = s.traces.find((trace) => trace.forkOf === 'T1-1');
+
+  assert.ok(source);
+  assert.ok(forked);
+  assert.equal(forked.text, 'Primary branch task [fork]');
+  assert.ok(forked.strength > 0);
+  assert.ok(forked.strength <= 1);
+  assert.ok(forked.strength >= source.strength);
+});

@@ -7,6 +7,7 @@
     <style>
       body { font-family: system-ui, sans-serif; margin: 20px; max-width: 960px; }
       .row { display: flex; gap: 8px; margin: 8px 0; }
+      .group { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; margin: 10px 0; }
       button { padding: 8px 12px; }
       input { padding: 8px; flex: 1; }
       pre { background: #111; color: #0f0; padding: 12px; border-radius: 8px; overflow: auto; }
@@ -17,7 +18,9 @@
       .status { min-height: 1.2em; font-size: 14px; color: #374151; }
       .status.warn { color: #b45309; }
       .summary { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 10px 0; }
-      .summary strong { display: inline-block; min-width: 110px; }
+      .summary strong { display: inline-block; min-width: 130px; }
+      .section-title { font-weight: 700; margin-bottom: 6px; }
+      .help { color: #6b7280; font-size: 12px; margin-top: 4px; }
     </style>
   </head>
   <body>
@@ -37,10 +40,20 @@
       <input id="cueText" placeholder="Recall cue (e.g., train)" />
       <button id="recallBtn">Recall + Step</button>
     </div>
-    <div class="row">
-      <input id="forkTraceId" placeholder="Fork trace id (e.g., T1-1)" />
-      <button id="forkBtn">Fork + Step</button>
+
+    <div class="group">
+      <div class="section-title">Fork interaction (M2-A)</div>
+      <div class="row">
+        <input id="forkTraceId" placeholder="Source trace id (e.g., T1-1)" />
+        <input id="forkText" placeholder="Fork text override (optional)" />
+      </div>
+      <div class="row">
+        <input id="forkRetention" type="number" min="0.05" max="1" step="0.01" placeholder="Retention 0.05-1.00 (optional)" />
+        <button id="forkBtn">Fork + Step</button>
+      </div>
+      <div class="help">Creates a branch trace via core fork logic (source trace + optional text/retention).</div>
     </div>
+
     <div id="status" class="status" aria-live="polite"></div>
 
     <div class="row">
