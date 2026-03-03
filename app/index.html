@@ -58,6 +58,23 @@
       <div class="help">Creates a branch trace via core fork logic (source trace + optional text/retention).</div>
     </div>
 
+
+    <div class="group">
+      <div class="section-title">Compositional reasoning chain (M3-B)</div>
+      <div class="row">
+        <input id="chainSubject" placeholder="Subject (e.g., Cortex)" />
+        <input id="chainRelation" placeholder="Relation (e.g., activates)" />
+      </div>
+      <div class="row">
+        <input id="chainBridge" placeholder="Bridge node (e.g., Thalamus)" />
+        <input id="chainObject" placeholder="Object (e.g., Motor output)" />
+      </div>
+      <div class="row">
+        <button id="composeChainBtn">Compose 2-hop chain + Step</button>
+      </div>
+      <div class="help">Builds premise-1, premise-2, and composed conclusion traces using transitive rule composition.</div>
+    </div>
+
     <div id="status" class="status" aria-live="polite"></div>
 
     <div class="row">
@@ -80,6 +97,13 @@
       <div class="section-title">Reasoning trace log (M3-A)</div>
       <div id="traceLog"></div>
       <div class="help">Per-step operation sequence for deterministic multi-step reasoning inspection.</div>
+    </div>
+
+
+    <div class="group">
+      <div class="section-title">Compositional reasoning trace (M3-B)</div>
+      <div id="reasoningTrace"></div>
+      <div class="help">Shows explicit 3-step chain composition (premise 1 → premise 2 → conclusion).</div>
     </div>
 
     <pre id="state"></pre>

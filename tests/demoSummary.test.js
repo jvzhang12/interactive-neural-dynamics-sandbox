@@ -18,6 +18,9 @@ test('createDemoSummary returns compact defaults when no traces/recall', () => {
     cumulativeConsolidation: 0,
     cumulativeInterference: 0,
     cumulativeForksCreated: 0,
+    cumulativeReasoningChainsCreated: 0,
+    reasoningChainCount: 0,
+    latestReasoning: '—',
     recentHistory: []
   });
 });
@@ -34,7 +37,8 @@ test('createDemoSummary exposes fork lineage, strongest trace, and drift totals'
       { tick: 10, decayLoss: 0.01, consolidationGain: 0.02, interferenceLoss: 0.005, forksCreated: 0 },
       { tick: 11, decayLoss: 0.015, consolidationGain: 0.008, interferenceLoss: 0.007, forksCreated: 1 }
     ],
-    lastRecall: { text: 'second', confidence: 0.913 }
+    lastRecall: { text: 'second', confidence: 0.913 },
+    reasoningLog: []
   };
 
   assert.equal(getStrongestTrace(state.traces)?.id, 'T11-2');
@@ -52,6 +56,9 @@ test('createDemoSummary exposes fork lineage, strongest trace, and drift totals'
     cumulativeConsolidation: 0.028,
     cumulativeInterference: 0.012,
     cumulativeForksCreated: 1,
+    cumulativeReasoningChainsCreated: 0,
+    reasoningChainCount: 0,
+    latestReasoning: '—',
     recentHistory: state.history
   });
 });

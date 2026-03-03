@@ -6,7 +6,8 @@ export function createInitialState(seed = 1) {
     traces: [],
     lastRecall: null,
     history: [],
-    traceLog: []
+    traceLog: [],
+    reasoningLog: []
   };
 }
 
@@ -57,6 +58,92 @@ export function forkTrace(state, traceId, options = {}) {
     ...state,
     traces: [...state.traces, forkedTrace]
   };
+}
+
+function makeRelationTraceText(subject, relation, object) {
+  return `${subject} ${relation} ${object}`;
+}
+
+export function composeRelationChain(state, composition = {}) {
+  const subject = String(composition.subject || '').trim();
+  const bridge = String(composition.bridge || '').trim();
+  const object = String(composition.object || '').trim();
+  const relation = String(composition.relation || '->').trim() || '->';
+
+  if (!subject || !bridge || !object) {
+    return [state, null];
+  }
+
+  const premise1 = {
+    id: nextTraceId(state),
+    text: makeRelationTraceText(subject, relation, bridge),
+    strength: 0.82,
+    age: 0,
+    reasoningRole: 'premise',
+    relation,
+    subject,
+    object: bridge
+  };
+
+  const withPremise1 = {
+    ...state,
+    traces: [...state.traces, premise1]
+  };
+
+  const premise2 = {
+    id: nextTraceId(withPremise1),
+    text: makeRelationTraceText(bridge, relation, object),
+    strength: 0.8,
+    age: 0,
+    reasoningRole: 'premise',
+    relation,
+    subject: bridge,
+    object
+  };
+
+  const withPremises = {
+    ...withPremise1,
+    traces: [...withPremise1.traces, premise2]
+  };
+
+  const conclusion = {
+    id: nextTraceId(withPremises),
+    text: makeRelationTraceText(subject, relation, object),
+    strength: 0.92,
+    age: 0,
+    reasoningRole: 'conclusion',
+    relation,
+    subject,
+    object,
+    derivedFrom: [premise1.id, premise2.id],
+    rule: 'transitive-composition-v1'
+  };
+
+  const reasoningEntry = {
+    step: state.tick + 1,
+    workflow: 'relation_chain_2hop',
+    relation,
+    subject,
+    bridge,
+    object,
+    premiseTraceIds: [premise1.id, premise2.id],
+    conclusionTraceId: conclusion.id,
+    composedText: conclusion.text,
+    steps: [
+      `P1: ${premise1.text}`,
+      `P2: ${premise2.text}`,
+      `C: ${premise1.subject} ${relation} ${premise2.object}`
+    ]
+  };
+
+  return [
+    {
+      ...withPremises,
+      traces: [...withPremises.traces, conclusion],
+      reasoningLog: [...(state.reasoningLog || []), reasoningEntry]
+    },
+    reasoningEntry
+  ];
 }
 
 function tokenize(text) {
@@ -119,6 +206,7 @@ function pushHistory(state, payload) {
     traceCount: payload.traces.length,
     forkCount: payload.traces.filter((trace) => trace.forkOf).length,
     forksCreated: payload.forksCreated,
+    reasoningChainsCreated: payload.reasoningChainsCreated,
     totalStrength: payload.totalStrength,
     avgStrength: Number((payload.traces.length ? payload.totalStrength / payload.traces.length : 0).toFixed(6)),
     decayLoss: payload.decayLoss,
@@ -139,7 +227,8 @@ function pushTraceLog(state, payload) {
     traceCount: payload.traceCount,
     operations: payload.operations,
     recallTraceId: payload.recallTraceId,
-    strongestTraceId: payload.strongestTraceId
+    strongestTraceId: payload.strongestTraceId,
+    composedTraceId: payload.composedTraceId
   };
   return [...(state.traceLog || []), entry];
 }
@@ -174,6 +263,18 @@ export function step(state, input = null) {
   }
   const afterForkCount = next.traces.filter((trace) => trace.forkOf).length;
 
+  const reasoningBefore = (next.reasoningLog || []).length;
+  let reasoningEntry = null;
+  if (input?.composeChain) {
+    const [withComposition, entry] = composeRelationChain(next, input.composeChain);
+    next = withComposition;
+    reasoningEntry = entry;
+    if (entry) {
+      operations.push('compose-chain');
+    }
+  }
+  const reasoningAfter = (next.reasoningLog || []).length;
+
   const dynamics = applyDynamics(next.traces, next.attention);
   next = {
     ...next,
@@ -202,6 +303,7 @@ export function step(state, input = null) {
     history: pushHistory(next, {
       traces: next.traces,
       forksCreated: Math.max(0, afterForkCount - beforeForkCount),
+      reasoningChainsCreated: Math.max(0, reasoningAfter - reasoningBefore),
       prevTotalStrength,
       totalStrength,
       strongestTraceId: strongestTrace?.id ?? null,
@@ -215,7 +317,8 @@ export function step(state, input = null) {
       traceCount: next.traces.length,
       operations,
       recallTraceId: r?.traceId ?? null,
-      strongestTraceId: strongestTrace?.id ?? null
+      strongestTraceId: strongestTrace?.id ?? null,
+      composedTraceId: reasoningEntry?.conclusionTraceId ?? null
     })
   };
 }

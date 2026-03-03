@@ -18,12 +18,15 @@ export function createDemoSummary(state) {
   const latestFork = getLatestFork(state.traces);
   const forkSourceCount = new Set(forkedTraces.map((trace) => trace.forkOf)).size;
   const history = state.history || [];
+  const reasoningLog = state.reasoningLog || [];
+  const latestReasoning = reasoningLog[reasoningLog.length - 1] || null;
   const totals = history.reduce((acc, entry) => ({
     decayLoss: acc.decayLoss + (entry.decayLoss || 0),
     consolidationGain: acc.consolidationGain + (entry.consolidationGain || 0),
     interferenceLoss: acc.interferenceLoss + (entry.interferenceLoss || 0),
-    forksCreated: acc.forksCreated + (entry.forksCreated || 0)
-  }), { decayLoss: 0, consolidationGain: 0, interferenceLoss: 0, forksCreated: 0 });
+    forksCreated: acc.forksCreated + (entry.forksCreated || 0),
+    reasoningChainsCreated: acc.reasoningChainsCreated + (entry.reasoningChainsCreated || 0)
+  }), { decayLoss: 0, consolidationGain: 0, interferenceLoss: 0, forksCreated: 0, reasoningChainsCreated: 0 });
 
   return {
     tick: state.tick,
@@ -43,6 +46,9 @@ export function createDemoSummary(state) {
     cumulativeConsolidation: Number(totals.consolidationGain.toFixed(6)),
     cumulativeInterference: Number(totals.interferenceLoss.toFixed(6)),
     cumulativeForksCreated: totals.forksCreated,
+    cumulativeReasoningChainsCreated: totals.reasoningChainsCreated,
+    reasoningChainCount: reasoningLog.length,
+    latestReasoning: latestReasoning ? latestReasoning.composedText : '—',
     recentHistory: history.slice(-8)
   };
 }

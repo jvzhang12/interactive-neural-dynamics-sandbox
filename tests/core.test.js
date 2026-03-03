@@ -182,3 +182,51 @@ test('trace log invariants hold across multi-step reasoning loop', () => {
   assert.deepEqual(s.traceLog[1].operations, ['decay', 'dynamics', 'recall']);
   assert.deepEqual(s.traceLog[2].operations, ['decay', 'fork', 'dynamics']);
 });
+
+test('composeRelationChain creates explicit 3-trace transitive reasoning workflow', () => {
+  let s = createInitialState(404);
+  s = step(s, {
+    composeChain: {
+      subject: 'Cortex',
+      relation: 'activates',
+      bridge: 'Thalamus',
+      object: 'MotorOutput'
+    }
+  });
+
+  assert.equal(s.reasoningLog.length, 1);
+  const reasoning = s.reasoningLog[0];
+  assert.equal(reasoning.workflow, 'relation_chain_2hop');
+  assert.equal(reasoning.steps.length, 3);
+
+  const [p1, p2] = reasoning.premiseTraceIds;
+  const premise1 = s.traces.find((t) => t.id === p1);
+  const premise2 = s.traces.find((t) => t.id === p2);
+  const conclusion = s.traces.find((t) => t.id === reasoning.conclusionTraceId);
+
+  assert.ok(premise1);
+  assert.ok(premise2);
+  assert.ok(conclusion);
+  assert.deepEqual(conclusion.derivedFrom, [premise1.id, premise2.id]);
+  assert.equal(conclusion.text, 'Cortex activates MotorOutput');
+  assert.equal(conclusion.reasoningRole, 'conclusion');
+  assert.ok(s.traceLog[0].operations.includes('compose-chain'));
+});
+
+test('compose chain workflow is deterministic for same seed and same operation sequence', () => {
+  let a = createInitialState(909);
+  let b = createInitialState(909);
+
+  const ops = [
+    { composeChain: { subject: 'A', relation: 'links', bridge: 'B', object: 'C' } },
+    { cue: 'A links C' },
+    { composeChain: { subject: 'Node1', relation: 'feeds', bridge: 'Node2', object: 'Node3' } }
+  ];
+
+  for (const op of ops) {
+    a = step(a, op);
+    b = step(b, op);
+  }
+
+  assert.deepEqual(a, b);
+});
