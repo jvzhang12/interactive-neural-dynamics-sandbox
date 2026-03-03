@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createInitialState, forkTrace, step } from '../src/core/neuralMemory.js';
+
+test('deterministic stepping with same seed and inputs', () => {
+  const s1 = createInitialState(7);
+  const s2 = createInitialState(7);
+
+  const a1 = step(step(s1, { encode: { text: 'Book train tickets', salience: 0.8 } }), { cue: 'train' });
+  const a2 = step(step(s2, { encode: { text: 'Book train tickets', salience: 0.8 } }), { cue: 'train' });
+
+  assert.deepEqual(a1, a2);
+});
+
+test('recall returns top matching trace after encoding', () => {
+  let s = createInitialState(11);
+  s = step(s, { encode: { text: 'Reserve hotel near station', salience: 0.9 } });
+  s = step(s, { cue: 'hotel' });
+
+  assert.ok(s.lastRecall);
+  assert.match(s.lastRecall.text, /hotel/i);
+  assert.ok(s.lastRecall.confidence >= 0 && s.lastRecall.confidence <= 1);
+});
+
+test('consolidation makes older traces decay more slowly than fresh traces', () => {
+  let s = createInitialState(3);
+  s = step(s, { encode: { text: 'alpha memory', salience: 0.6 } });
+  s = step(s); // age alpha
+  s = step(s, { encode: { text: 'beta memory', salience: 0.6 } });
+
+  const before = s.traces.map((t) => ({ id: t.id, strength: t.strength }));
+  s = step(s);
+
+  const alphaBefore = before.find((t) => t.id === 'T1-1').strength;
+  const betaBefore = before.find((t) => t.id === 'T3-2').strength;
+  const alphaAfter = s.traces.find((t) => t.id === 'T1-1').strength;
+  const betaAfter = s.traces.find((t) => t.id === 'T3-2').strength;
+
+  const alphaDecay = alphaBefore - alphaAfter;
+  const betaDecay = betaBefore - betaAfter;
+
+  assert.ok(alphaDecay < betaDecay, `expected older trace to decay less: alpha=${alphaDecay}, beta=${betaDecay}`);
+});
+
+test('interference penalizes overlapping traces more than non-overlapping traces', () => {
+  let overlapState = createInitialState(5);
+  overlapState = step(overlapState, { encode: { text: 'book train tickets', salience: 0.8 } });
+  overlapState = step(overlapState, { encode: { text: 'train ticket booking', salience: 0.8 } });
+  overlapState = step(overlapState);
+
+  let controlState = createInitialState(5);
+  controlState = step(controlState, { encode: { text: 'book train tickets', salience: 0.8 } });
+  controlState = step(controlState, { encode: { text: 'water the garden', salience: 0.8 } });
+  controlState = step(controlState);
+
+  const overlapPrimary = overlapState.traces.find((t) => t.id === 'T1-1').strength;
+  const controlPrimary = controlState.traces.find((t) => t.id === 'T1-1').strength;
+
+  assert.ok(overlapPrimary < controlPrimary, `expected overlap(${overlapPrimary}) < control(${controlPrimary})`);
+});
+
+test('fork operation creates deterministic derived trace with parent linkage', () => {
+  let s = createInitialState(21);
+  s = step(s, { encode: { text: 'Plan Tuesday lab notes', salience: 0.8 } });
+  s = step(s, { fork: { traceId: 'T1-1', text: 'Plan Tuesday lab notes (alt)' } });
+
+  const forked = s.traces.find((trace) => trace.forkOf === 'T1-1');
+  assert.ok(forked);
+  assert.equal(forked.id, 'T2-2');
+  assert.equal(forked.text, 'Plan Tuesday lab notes (alt)');
+  assert.ok(forked.strength > 0);
+  assert.equal(forked.age, 0);
+});
+
+test('direct fork helper is deterministic for identical states/options', () => {
+  let a = createInitialState(55);
+  let b = createInitialState(55);
+
+  a = step(a, { encode: { text: 'alpha branch', salience: 0.7 } });
+  b = step(b, { encode: { text: 'alpha branch', salience: 0.7 } });
+
+  const fa = forkTrace(a, 'T1-1', { text: 'alpha branch (fork)', retention: 0.9 });
+  const fb = forkTrace(b, 'T1-1', { text: 'alpha branch (fork)', retention: 0.9 });
+
+  assert.deepEqual(fa, fb);
+});

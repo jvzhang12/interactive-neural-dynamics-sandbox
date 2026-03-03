@@ -1,0 +1,121 @@
+import { createInitialState, step } from '../src/core/neuralMemory.js';
+import { createDemoSummary } from '../src/ui/demoSummary.js';
+
+let state = createInitialState(42);
+let timer = null;
+
+const stateEl = document.getElementById('state');
+const encodeText = document.getElementById('encodeText');
+const cueText = document.getElementById('cueText');
+const forkTraceId = document.getElementById('forkTraceId');
+const statusEl = document.getElementById('status');
+const runStateBadgeEl = document.getElementById('runStateBadge');
+const summaryEl = document.getElementById('summary');
+
+function setStatus(message, level = 'info') {
+  statusEl.textContent = message;
+  statusEl.className = level === 'warn' ? 'status warn' : 'status';
+}
+
+function setRunStateBadge(isRunning) {
+  runStateBadgeEl.textContent = isRunning ? 'Running' : 'Paused';
+  runStateBadgeEl.className = `badge ${isRunning ? 'running' : 'paused'}`;
+}
+
+function renderSummary() {
+  const summary = createDemoSummary(state);
+  summaryEl.innerHTML = [
+    `<div><strong>Tick</strong> ${summary.tick}</div>`,
+    `<div><strong>Trace count</strong> ${summary.traceCount}</div>`,
+    `<div><strong>Fork count</strong> ${summary.forkCount}</div>`,
+    `<div><strong>Top recall</strong> ${summary.topRecall}</div>`,
+    `<div><strong>Strongest trace</strong> ${summary.strongestTrace}</div>`
+  ].join('');
+}
+
+function render() {
+  stateEl.textContent = JSON.stringify(state, null, 2);
+  renderSummary();
+}
+
+function tick(input = null) {
+  state = step(state, input);
+  render();
+}
+
+document.getElementById('stepBtn').onclick = () => {
+  tick();
+  setStatus('Stepped simulation.');
+};
+
+document.getElementById('encodeBtn').onclick = () => {
+  const text = encodeText.value.trim();
+  if (!text) {
+    setStatus('Enter memory text before encoding.', 'warn');
+    return;
+  }
+  tick({ encode: { text, salience: 0.7 } });
+  encodeText.value = '';
+  setStatus(`Encoded: "${text}"`);
+};
+
+document.getElementById('recallBtn').onclick = () => {
+  const cue = cueText.value.trim();
+  if (!cue) {
+    setStatus('Enter a cue before recall.', 'warn');
+    return;
+  }
+  tick({ cue });
+  if (state.lastRecall) {
+    setStatus(`Recall: "${state.lastRecall.text}" (${state.lastRecall.confidence.toFixed(3)})`);
+  } else {
+    setStatus('Recall attempted, but no trace was available.');
+  }
+};
+
+document.getElementById('forkBtn').onclick = () => {
+  const traceId = forkTraceId.value.trim();
+  if (!traceId) {
+    setStatus('Enter a trace id to fork (e.g., T1-1).', 'warn');
+    return;
+  }
+
+  const source = state.traces.find((trace) => trace.id === traceId);
+  if (!source) {
+    setStatus(`Trace "${traceId}" not found.`, 'warn');
+    return;
+  }
+
+  tick({ fork: { traceId, text: `${source.text} (fork)` } });
+  setStatus(`Forked ${traceId}.`);
+};
+
+document.getElementById('runBtn').onclick = () => {
+  if (timer !== null) return;
+  timer = setInterval(() => tick(), 500);
+  setRunStateBadge(true);
+  setStatus('Auto-run started.');
+};
+
+document.getElementById('pauseBtn').onclick = () => {
+  if (timer === null) return;
+  clearInterval(timer);
+  timer = null;
+  setRunStateBadge(false);
+  setStatus('Auto-run paused.');
+};
+
+document.getElementById('resetBtn').onclick = () => {
+  if (timer !== null) {
+    clearInterval(timer);
+    timer = null;
+  }
+  state = createInitialState(42);
+  setRunStateBadge(false);
+  setStatus('Simulation reset.');
+  render();
+};
+
+setRunStateBadge(false);
+setStatus('Ready.');
+render();

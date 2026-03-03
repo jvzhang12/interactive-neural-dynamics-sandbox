@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Interactive Neural Dynamics Sandbox</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 20px; max-width: 960px; }
+      .row { display: flex; gap: 8px; margin: 8px 0; }
+      button { padding: 8px 12px; }
+      input { padding: 8px; flex: 1; }
+      pre { background: #111; color: #0f0; padding: 12px; border-radius: 8px; overflow: auto; }
+      .meta { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
+      .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+      .badge.running { background: #d1fae5; color: #065f46; }
+      .badge.paused { background: #e5e7eb; color: #374151; }
+      .status { min-height: 1.2em; font-size: 14px; color: #374151; }
+      .status.warn { color: #b45309; }
+      .summary { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 10px 0; }
+      .summary strong { display: inline-block; min-width: 110px; }
+    </style>
+  </head>
+  <body>
+    <h1>Interactive Neural Dynamics Sandbox</h1>
+    <p>Deterministic hippocampal-memory style simulation (M0 scaffold).</p>
+
+    <div class="meta">
+      <span>Run state:</span>
+      <span id="runStateBadge" class="badge paused">Paused</span>
+    </div>
+
+    <div class="row">
+      <input id="encodeText" placeholder="Memory to encode (e.g., Book train tickets)" />
+      <button id="encodeBtn">Encode + Step</button>
+    </div>
+    <div class="row">
+      <input id="cueText" placeholder="Recall cue (e.g., train)" />
+      <button id="recallBtn">Recall + Step</button>
+    </div>
+    <div class="row">
+      <input id="forkTraceId" placeholder="Fork trace id (e.g., T1-1)" />
+      <button id="forkBtn">Fork + Step</button>
+    </div>
+    <div id="status" class="status" aria-live="polite"></div>
+
+    <div class="row">
+      <button id="stepBtn">Step</button>
+      <button id="runBtn">Start</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+
+    <div id="summary" class="summary"></div>
+    <pre id="state"></pre>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
